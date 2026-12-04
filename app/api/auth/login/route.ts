@@ -90,6 +90,11 @@ export const POST = withPublic(async (request) => {
     return fail('Incorrect email or password.', 401);
   }
 
+  // Said only after the password is proven, so it reveals nothing to a guesser.
+  if (!user.isActive) {
+    return fail('This account has been deactivated. Contact a System Admin.', 403);
+  }
+
   // Successful sign-in clears the counters so a legitimate user who fat-fingered
   // their password a few times is not left locked out.
   await resetRateLimit(`login:ip:${ip}`);

@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { PageHeader } from '@/components/shared/page-header';
 import { OrganizationsView } from '@/components/organizations/organizations-view';
 import { Skeleton } from '@/components/ui/skeleton';
-import { getCurrentUser } from '@/lib/auth';
+import { requireUser } from '@/lib/auth';
 import { listOrganizations } from '@/lib/repository';
 
 export const metadata: Metadata = { title: 'Organizations' };
@@ -16,16 +16,17 @@ export const metadata: Metadata = { title: 'Organizations' };
  * shipping it whole beats paginating over the network.
  */
 export default async function OrganizationsPage() {
-  const [user, organizations] = await Promise.all([getCurrentUser(), listOrganizations()]);
+  const user = await requireUser();
+  const organizations = await listOrganizations(user);
 
   return (
     <div>
       <PageHeader
         title="Organizations"
         description={
-          user?.role === 'admin'
+          user.role === 'admin'
             ? 'Group credentials by company, client or environment. Deleting an organization removes its credentials too.'
-            : 'Browse the organizations in the vault. Credential values stay hidden with a Viewer account.'
+            : 'Organizations containing sources assigned to you.'
         }
       />
 
@@ -36,7 +37,7 @@ export default async function OrganizationsPage() {
       <Suspense fallback={<OrganizationsSkeleton />}>
         <OrganizationsView
           initialOrganizations={organizations}
-          role={user?.role ?? 'viewer'}
+          role={user.role}
         />
       </Suspense>
     </div>

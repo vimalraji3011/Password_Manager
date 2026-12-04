@@ -7,7 +7,6 @@ import {
   AtSign,
   ExternalLink,
   Eye,
-  EyeOff,
   KeyRound,
   MoreVertical,
   Pencil,
@@ -113,28 +112,16 @@ export function SourcesView({
   function Actions({ source, className }: { source: SafeSource; className?: string }) {
     return (
       <div className={cn('flex items-center gap-1', className)}>
-        {isAdmin ? (
-          <Hint label="Reveal password">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setRevealing(source)}
-              aria-label={`Reveal password for ${source.source}`}
-            >
-              <Eye />
-            </Button>
-          </Hint>
-        ) : (
-          <Hint label="Viewer accounts cannot reveal passwords">
-            {/* A disabled button swallows pointer events, so the tooltip needs a
-                wrapper that can still receive them. */}
-            <span className="inline-flex">
-              <Button variant="ghost" size="icon-sm" disabled aria-label="Reveal is not available">
-                <EyeOff />
-              </Button>
-            </span>
-          </Hint>
-        )}
+        <Hint label="Reveal password">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setRevealing(source)}
+            aria-label={`Reveal password for ${source.source}`}
+          >
+            <Eye />
+          </Button>
+        </Hint>
 
         <CopyButton value={source.username} label="Copy username" successMessage="Username copied" />
 
@@ -264,6 +251,7 @@ export function SourcesView({
                   <TableHead>Password</TableHead>
                   <TableHead className="hidden lg:table-cell">URL</TableHead>
                   <TableHead className="hidden xl:table-cell">Updated</TableHead>
+                  {isAdmin ? <TableHead>Users with access</TableHead> : null}
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -324,6 +312,14 @@ export function SourcesView({
                         <span className="block">by {source.updatedBy}</span>
                       </span>
                     </TableCell>
+
+                    {isAdmin ? (
+                      <TableCell>
+                        <span className="block max-w-[14rem] text-xs text-muted-foreground">
+                          {source.assignedUsers?.map((user) => user.name).join(', ') || 'Admins only'}
+                        </span>
+                      </TableCell>
+                    ) : null}
 
                     <TableCell>
                       <Actions source={source} className="justify-end" />
@@ -388,6 +384,14 @@ export function SourcesView({
                         {relativeTime(source.updatedAt)} by {source.updatedBy}
                       </dd>
                     </div>
+                    {isAdmin ? (
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-muted-foreground">Access</dt>
+                        <dd className="min-w-0 truncate text-xs text-muted-foreground">
+                          {source.assignedUsers?.map((user) => user.name).join(', ') || 'Admins only'}
+                        </dd>
+                      </div>
+                    ) : null}
                   </dl>
 
                   {source.notes ? (
@@ -416,7 +420,7 @@ export function SourcesView({
         </>
       )}
 
-      {/* Reveal is available to admins only; the dialog itself re-checks. */}
+      {/* The server re-checks access to this source before decrypting. */}
       <RevealDialog
         source={revealing}
         email={email}

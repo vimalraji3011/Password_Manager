@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/shared/page-header';
 import { ResetViewPasswordView } from '@/components/resets/reset-view-password-view';
-import { getCurrentUser } from '@/lib/auth';
+import { requireUser } from '@/lib/auth';
 import { resetRequests } from '@/lib/repository';
 
 export const metadata: Metadata = { title: 'Reset view password' };
@@ -10,13 +9,12 @@ export const metadata: Metadata = { title: 'Reset view password' };
 /**
  * Reveal-password reset: request form for everyone, approval queue for admins.
  *
- * Available to viewers as well as admins — a viewer cannot reveal credentials,
- * but they can still be locked out of their own account, and this is where they
+ * Available to viewers as well as admins: anyone who reveals credentials can be
+ * locked out of their own account, and this is where they
  * ask for help.
  */
 export default async function ResetViewPasswordPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect('/login');
+  const user = await requireUser();
 
   const all = await resetRequests.filter((item) => item.kind === 'VIEW_PASSWORD');
 

@@ -14,7 +14,7 @@ import type { User } from '@/types';
 
 /** Everyone who supervises the vault. Currently every admin account. */
 async function admins(): Promise<User[]> {
-  return users.filter((user) => user.role === 'admin');
+  return users.where("WHERE role = 'admin' AND is_active");
 }
 
 /**

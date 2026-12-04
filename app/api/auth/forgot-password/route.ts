@@ -56,7 +56,7 @@ export const POST = withPublic(async (request) => {
   const user = await findUserByEmail(email);
 
   // Deliberately the same shape and timing-insensitive path for unknown users.
-  if (!user) {
+  if (!user?.isActive) {
     return ok({ sent: true, expiresInMinutes: OTP_TTL_MINUTES });
   }
 

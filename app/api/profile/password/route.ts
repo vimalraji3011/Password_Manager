@@ -1,7 +1,7 @@
 import { clientIp, fail, ok, readBody, userAgent, withAuth } from '@/lib/api';
 import { recordAudit } from '@/lib/audit';
 import { PASSWORD_KDF } from '@/lib/password-kdf';
-import { comparePassword, hashPassword, users } from '@/lib/auth';
+import { comparePassword, getSession, hashPassword, revokeUserSessions, users } from '@/lib/auth';
 import { changePasswordSchema, fieldErrors } from '@/lib/validation';
 
 /**
@@ -23,7 +23,7 @@ export const POST = withAuth<{ changed: true }>(async ({ request, user }) => {
 
   const valid = await comparePassword(currentPassword, user.passwordHash);
   if (!valid) {
-    return fail('Your current password is not correct.', 401, {
+    return fail('Your current password is not correct.', 422, {
       currentPassword: 'This does not match your current password.',
     });
   }
@@ -42,6 +42,9 @@ export const POST = withAuth<{ changed: true }>(async ({ request, user }) => {
     mustChangePassword: false,
     updatedAt: new Date().toISOString(),
   });
+
+  // Any other signed-in browser must authenticate again with the new password.
+  await revokeUserSessions(user.id, (await getSession())?.sid);
 
   await recordAudit({
     action: 'RESET_COMPLETED',

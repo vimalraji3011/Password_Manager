@@ -15,10 +15,9 @@ interface SearchResponse {
  * Powers the command palette. Matches case-insensitively and by substring
  * across organization names, source names, usernames and URLs.
  *
- * Available to viewers too — finding *that* a credential exists is read access,
- * which viewers have. Revealing its value is a separate, admin-only endpoint.
+ * Results are limited to what the caller may see (see `lib/repository.ts`).
  */
-export const GET = withAuth<SearchResponse>(async ({ request }) => {
+export const GET = withAuth<SearchResponse>(async ({ request, user }) => {
   const query = new URL(request.url).searchParams.get('q')?.trim() ?? '';
 
   // An empty query would match everything; return nothing instead.
@@ -26,7 +25,7 @@ export const GET = withAuth<SearchResponse>(async ({ request }) => {
     return ok({ organizations: [], sources: [], totals: { organizations: 0, sources: 0 } });
   }
 
-  const results = await searchEverything(query);
+  const results = await searchEverything(user, query);
 
   // Cap the payload — the palette shows a shortlist, not a full result set.
   return ok({

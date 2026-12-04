@@ -1,9 +1,7 @@
 /**
  * Domain model for Office Password Management.
  *
- * Every entity is persisted as JSON under `data/`. Ids are numeric and
- * monotonically increasing per collection so a future SQL migration can map
- * them straight onto auto-increment primary keys.
+ * Entities are stored in PostgreSQL (see `lib/db-schema.ts`) with integer ids.
  */
 
 import type { PasswordKdf } from '@/lib/password-kdf';
@@ -32,6 +30,9 @@ export interface User {
    */
   passwordKdf?: PasswordKdf;
   role: Role;
+  /** Deactivated accounts cannot sign in and have their sessions revoked. */
+  isActive: boolean;
+  updatedBy?: string | null;
   lastLogin: string | null;
   createdAt: string;
   updatedAt: string;
@@ -41,6 +42,20 @@ export interface User {
 
 /** User shape safe to send to the browser. */
 export type SafeUser = Omit<User, 'passwordHash'>;
+
+export interface AssignedSource {
+  id: number;
+  source: string;
+  organization: string;
+}
+
+export interface AssignedUser {
+  id: number;
+  name: string;
+  email: string;
+}
+
+export type UserWithAccess = SafeUser & { sources: AssignedSource[]; accessCount: number };
 
 /**
  * An AES-256-GCM ciphertext envelope. Stored instead of a hash because vault
@@ -72,7 +87,11 @@ export interface Source {
 }
 
 /** Source shape sent to the browser — ciphertext is never exposed. */
-export type SafeSource = Omit<Source, 'password'> & { hasPassword: boolean };
+export type SafeSource = Omit<Source, 'password'> & {
+  hasPassword: boolean;
+  /** Users explicitly granted access. Only populated for admins. */
+  assignedUsers?: AssignedUser[];
+};
 
 export interface Organization {
   id: number;
@@ -102,7 +121,12 @@ export type AuditAction =
   | 'RESET_REJECTED'
   | 'RESET_COMPLETED'
   | 'USER_PASSWORD_RESET'
-  | 'PROFILE_UPDATED';
+  | 'PROFILE_UPDATED'
+  | 'USER_CREATED'
+  | 'USER_UPDATED'
+  | 'USER_ACTIVATED'
+  | 'USER_DEACTIVATED'
+  | 'ACCESS_UPDATED';
 
 export interface AuditEntry {
   id: number;
@@ -152,6 +176,8 @@ export type ApiResponse<T = unknown> =
 
 export interface SessionPayload {
   sub: number;
+  /** Server-side session id; the session can be revoked at any time. */
+  sid: string;
   email: string;
   name: string;
   role: Role;

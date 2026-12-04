@@ -71,6 +71,7 @@ export async function signSessionToken(payload: SessionPayload): Promise<string>
     name: payload.name,
     role: payload.role,
     abs: payload.abs,
+    sid: payload.sid,
   })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setSubject(String(payload.sub))
@@ -96,8 +97,11 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
     if (!Number.isFinite(abs)) return null;
     if (abs <= Math.floor(Date.now() / 1000)) return null;
 
+    if (typeof payload.sid !== 'string') return null;
+
     return {
       sub,
+      sid: payload.sid,
       email: String(payload.email ?? ''),
       name: String(payload.name ?? ''),
       role: payload.role === 'admin' ? 'admin' : 'viewer',
@@ -141,7 +145,7 @@ export async function refreshSessionToken(token: string): Promise<string | null>
 }
 
 /** Cookie attributes, defined once so every writer of the cookie agrees. */
-export function sessionCookieOptions(maxAgeSeconds: number) {
+export function sessionCookieOptions(maxAgeSeconds?: number) {
   return {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
@@ -158,6 +162,7 @@ export function sessionCookieOptions(maxAgeSeconds: number) {
      */
     sameSite: 'strict' as const,
     path: '/',
-    maxAge: maxAgeSeconds,
+    // Omitted when issuing: a browser-session cookie, discarded when the browser closes.
+    ...(maxAgeSeconds === undefined ? {} : { maxAge: maxAgeSeconds }),
   };
 }

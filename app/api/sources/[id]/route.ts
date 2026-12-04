@@ -8,15 +8,18 @@ import {
   userAgent,
   withAuthParams,
 } from '@/lib/api';
+import { missingIds, setSourceUsers } from '@/lib/access';
 import { recordAudit } from '@/lib/audit';
 import { encrypt } from '@/lib/crypto';
 import { notify } from '@/lib/notify';
 import {
+  getSourceFor,
   organizations,
   sourceNameTaken,
   sources,
   toSafeSource,
   touchOrganization,
+  withAssignedUsers,
 } from '@/lib/repository';
 import { fieldErrors, sourceUpdateSchema } from '@/lib/validation';
 import type { SafeSource } from '@/types';
@@ -24,14 +27,16 @@ import type { SafeSource } from '@/types';
 type Params = { id: string };
 
 /** GET /api/sources/[id] — metadata only, never the credential value. */
-export const GET = withAuthParams<SafeSource, Params>(async ({ params }) => {
+export const GET = withAuthParams<SafeSource, Params>(async ({ params, user }) => {
   const id = parseId(params.id);
   if (!id) return fail('Invalid source id.', 400);
 
-  const source = await sources.byId(id);
+  // Unassigned and non-existent look the same, so ids cannot be probed.
+  const source = await getSourceFor(user, id);
   if (!source) return notFound('Source');
 
-  return ok(toSafeSource(source));
+  const [safe] = await withAssignedUsers(user, [toSafeSource(source)]);
+  return ok(safe!);
 });
 
 /**
@@ -64,6 +69,12 @@ export const PATCH = withAuthParams<SafeSource, Params>(
       });
     }
 
+    if (body.userIds && (await missingIds('users', body.userIds)).length > 0) {
+      return fail('One of the selected users no longer exists.', 422, {
+        userIds: 'Reload and select again.',
+      });
+    }
+
     const nextName = body.source ?? existing.source;
     if (await sourceNameTaken(organizationId, nextName, id)) {
       return fail(`${organization.name} already has a source named "${nextName}".`, 409, {
@@ -86,6 +97,8 @@ export const PATCH = withAuthParams<SafeSource, Params>(
 
     if (!updated) return notFound('Source');
 
+    if (body.userIds) await setSourceUsers(id, body.userIds, user.name);
+
     await touchOrganization(organizationId, user.name);
     // A moved source leaves its old parent looking stale otherwise.
     if (organizationId !== existing.organizationId) {
@@ -103,7 +116,9 @@ export const PATCH = withAuthParams<SafeSource, Params>(
       organization: organization.name,
       sourceId: id,
       source: updated.source,
-      detail: passwordChanged ? 'Credential value rotated' : 'Details updated',
+      detail: `${passwordChanged ? 'Credential value rotated' : 'Details updated'}${
+        body.userIds ? `; users with access: ${body.userIds.length}` : ''
+      }`,
     });
 
     void notify.sourceUpdated(user, organization.name, updated.source);

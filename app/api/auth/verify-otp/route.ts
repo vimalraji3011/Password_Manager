@@ -31,7 +31,7 @@ export const POST = withPublic(async (request) => {
   const user = await findUserByEmail(email);
 
   // Same generic failure for an unknown address as for a wrong code.
-  if (!user) return fail(RESET_FAILURE_MESSAGE.INVALID, 400, { otp: RESET_FAILURE_MESSAGE.INVALID });
+  if (!user?.isActive) return fail(RESET_FAILURE_MESSAGE.INVALID, 400, { otp: RESET_FAILURE_MESSAGE.INVALID });
 
   const result = await verifyResetToken({
     kind: 'LOGIN_PASSWORD',

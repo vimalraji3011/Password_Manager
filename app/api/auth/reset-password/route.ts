@@ -1,7 +1,7 @@
 import { clientIp, fail, ok, readBody, userAgent, withPublic } from '@/lib/api';
 import { recordAudit } from '@/lib/audit';
 import { PASSWORD_KDF } from '@/lib/password-kdf';
-import { findUserByEmail, hashPassword, users } from '@/lib/auth';
+import { findUserByEmail, hashPassword, revokeUserSessions, users } from '@/lib/auth';
 import { LIMITS, rateLimitIp } from '@/lib/rate-limit';
 import { RESET_FAILURE_MESSAGE, verifyResetToken } from '@/lib/reset-flow';
 import { fieldErrors, resetPasswordSchema } from '@/lib/validation';
@@ -33,7 +33,7 @@ export const POST = withPublic(async (request) => {
 
   const { email, otp, password } = parsed.data;
   const user = await findUserByEmail(email);
-  if (!user) {
+  if (!user?.isActive) {
     return fail(RESET_FAILURE_MESSAGE.INVALID, 400, { otp: RESET_FAILURE_MESSAGE.INVALID });
   }
 
@@ -56,6 +56,7 @@ export const POST = withPublic(async (request) => {
     updatedAt: new Date().toISOString(),
     mustChangePassword: false,
   });
+  await revokeUserSessions(user.id);
 
   await recordAudit({
     action: 'RESET_COMPLETED',

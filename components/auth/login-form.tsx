@@ -59,9 +59,12 @@ export function LoginForm() {
   // Explain an automatic sign-out rather than leaving the user to wonder why
   // they are back at the login screen.
   React.useEffect(() => {
-    if (params.get('timeout') !== '1') return;
+    const timeout = params.get('timeout') === '1';
+    if (!timeout && params.get('expired') !== '1') return;
     toast.info('Signed out', {
-      description: 'Your session ended after a period of inactivity.',
+      description: timeout
+        ? 'Your session ended after a period of inactivity.'
+        : 'Your session has ended. Sign in again.',
     });
   }, [params]);
 

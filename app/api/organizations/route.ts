@@ -13,10 +13,9 @@ import type { Organization, OrganizationWithCount } from '@/types';
 /**
  * GET /api/organizations?search=&sort=&direction=
  *
- * Listing is open to both roles — a viewer is allowed to know which
- * organizations exist and how many credentials each holds.
+ * Non-admins only get organizations containing a source assigned to them.
  */
-export const GET = withAuth<OrganizationWithCount[]>(async ({ request }) => {
+export const GET = withAuth<OrganizationWithCount[]>(async ({ request, user }) => {
   const params = new URL(request.url).searchParams;
 
   const sortParam = params.get('sort');
@@ -25,7 +24,7 @@ export const GET = withAuth<OrganizationWithCount[]>(async ({ request }) => {
   const direction: SortDirection = params.get('direction') === 'desc' ? 'desc' : 'asc';
 
   return ok(
-    await listOrganizations({
+    await listOrganizations(user, {
       search: params.get('search') ?? '',
       sort,
       direction,

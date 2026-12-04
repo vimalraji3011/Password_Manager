@@ -7,7 +7,6 @@ import {
   Eye,
   KeyRound,
   Database,
-  HardDrive,
   Plus,
   ScrollText,
   ShieldAlert,
@@ -19,9 +18,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { ACTION_META, listAudit } from '@/lib/audit';
-import { getCurrentUser } from '@/lib/auth';
+import { requireUser } from '@/lib/auth';
 import { getDashboardStats, resetRequests } from '@/lib/repository';
-import { storageDriverName } from '@/lib/storage';
 import { MASKED_PASSWORD, formatDateTime, hostnameOf, relativeTime } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Dashboard' };
@@ -29,21 +27,15 @@ export const metadata: Metadata = { title: 'Dashboard' };
 /**
  * Dashboard.
  *
- * A server component: it reads the JSON store directly rather than calling its
- * own API over HTTP, so the page renders in one pass with no client-side
- * loading state. Everything here is read-only, so a viewer sees the same
- * layout as an admin minus the admin-only tiles and actions.
+ * A server component: it reads the database directly rather than calling its own
+ * API over HTTP. Everything is filtered to what the signed-in user may see.
  */
 export default async function DashboardPage() {
-  const user = await getCurrentUser();
-  const isAdmin = user?.role === 'admin';
-
-  // Operators need to see which backend is live: a Vercel deployment that
-  // silently fell back to the wrong driver would be a data-loss bug.
-  const driver = storageDriverName();
+  const user = await requireUser();
+  const isAdmin = user.role === 'admin';
 
   const [stats, recentAudit, pendingRequests] = await Promise.all([
-    getDashboardStats(),
+    getDashboardStats(user),
     // Viewers have no audit access, so do not even read the log for them.
     isAdmin ? listAudit({ limit: 8 }) : Promise.resolve([]),
     resetRequests.filter((item) => item.status === 'PENDING'),
@@ -59,11 +51,11 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Welcome back, ${user?.name.split(' ')[0] ?? 'there'}`}
+        title={`Welcome back, ${user.name.split(' ')[0]}`}
         description={
           isAdmin
             ? 'Everything in the vault at a glance. Credentials stay encrypted until you explicitly reveal them.'
-            : 'You have read-only access. Credential values are hidden and cannot be revealed with a Viewer account.'
+            : 'You have view-only access to the sources assigned to you.'
         }
         actions={
           isAdmin ? (
@@ -79,9 +71,9 @@ export default async function DashboardPage() {
 
       {isAdmin ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={driver === 'postgres' ? 'info' : 'neutral'}>
-            {driver === 'postgres' ? <Database /> : <HardDrive />}
-            {driver === 'postgres' ? 'Postgres storage' : 'Local JSON storage'}
+          <Badge variant="info">
+            <Database />
+            PostgreSQL
           </Badge>
           <Badge variant="success">AES-256-GCM at rest</Badge>
         </div>
@@ -161,15 +153,15 @@ export default async function DashboardPage() {
               index={2}
               label="Your access"
               value="Read-only"
-              hint="Reveal and edit are disabled"
+              hint="Assigned sources only"
               icon={<Eye />}
               accent="amber"
             />
             <StatCard
               index={3}
               label="Last sign-in"
-              value={user?.lastLogin ? relativeTime(user.lastLogin) : 'First visit'}
-              hint={formatDateTime(user?.lastLogin)}
+              value={user.lastLogin ? relativeTime(user.lastLogin) : 'First visit'}
+              hint={formatDateTime(user.lastLogin)}
               icon={<Clock3 />}
               accent="emerald"
             />
@@ -181,7 +173,7 @@ export default async function DashboardPage() {
         {/* Recently updated credentials */}
         <Card glass className="lg:col-span-2">
           <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
-            <CardTitle>Recently updated</CardTitle>
+            <CardTitle>{isAdmin ? 'Recently updated' : 'Your sources'}</CardTitle>
             <Button asChild variant="ghost" size="sm">
               <Link href="/organizations">View all</Link>
             </Button>
@@ -195,7 +187,7 @@ export default async function DashboardPage() {
                 description={
                   isAdmin
                     ? 'Create an organization, then add its first credential source.'
-                    : 'Nothing has been added to the vault yet.'
+                    : 'No sources have been assigned to you yet. Ask a System Admin.'
                 }
                 action={
                   isAdmin ? (

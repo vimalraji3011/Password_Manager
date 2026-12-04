@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { AtSign, KeyRound, Link2, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
+import { CheckList } from '@/components/shared/check-list';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -23,8 +24,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { apiFetch, useMutation } from '@/hooks/use-api';
-import type { Organization, SafeSource } from '@/types';
+import { apiFetch, useApi, useMutation } from '@/hooks/use-api';
+import type { Organization, SafeSource, UserWithAccess } from '@/types';
 
 /**
  * Create/edit dialog for a credential source.
@@ -57,6 +58,10 @@ export function SourceDialog({
   const [password, setPassword] = React.useState('');
   const [url, setUrl] = React.useState('');
   const [notes, setNotes] = React.useState('');
+  const [userIds, setUserIds] = React.useState<number[]>([]);
+
+  // Fetched only while open, so the list reflects the latest user changes.
+  const users = useApi<UserWithAccess[]>(open ? '/api/users' : null);
 
   React.useEffect(() => {
     if (!open) return;
@@ -65,6 +70,7 @@ export function SourceDialog({
     setUsername(source?.username ?? '');
     setUrl(source?.url ?? '');
     setNotes(source?.notes ?? '');
+    setUserIds(source?.assignedUsers?.map((user) => user.id) ?? []);
     // Always blank: an edit form must not hold a credential value.
     setPassword('');
   }, [open, source, defaultOrganizationId]);
@@ -97,6 +103,7 @@ export function SourceDialog({
       username,
       url,
       notes,
+      userIds,
     };
 
     // Only send the password when there is one to set.
@@ -125,7 +132,7 @@ export function SourceDialog({
             <DialogDescription>
               {isEdit
                 ? 'Leave the password blank to keep the stored credential unchanged.'
-                : 'The password is encrypted with AES-256-GCM before it is written to disk.'}
+                : 'The password is encrypted with AES-256-GCM before it is stored.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -195,7 +202,7 @@ export function SourceDialog({
               hint={
                 isEdit
                   ? 'Optional. Fill this in only to rotate the stored password.'
-                  : 'Stored encrypted. Only a System Admin can reveal it later.'
+                  : 'Stored encrypted. System Admins and assigned users can reveal it.'
               }
               action={
                 <Button
@@ -252,6 +259,23 @@ export function SourceDialog({
                 value={notes}
                 invalid={Boolean(save.fieldErrors.notes)}
                 onChange={(event) => setNotes(event.target.value)}
+              />
+            </Field>
+
+            <Field label="Users with access" error={save.fieldErrors.userIds}>
+              <CheckList
+                noun="users"
+                loading={users.loading}
+                selected={userIds}
+                onChange={setUserIds}
+                items={(users.data ?? [])
+                  // Admins have access by role. Inactive users stay listed so access can be revoked.
+                  .filter((user) => user.role !== 'admin')
+                  .map((user) => ({
+                    id: user.id,
+                    label: user.isActive ? user.name : `${user.name} (inactive)`,
+                    sub: user.email,
+                  }))}
               />
             </Field>
           </DialogBody>

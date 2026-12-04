@@ -1,4 +1,5 @@
 import { clientIp, fail, ok, readBody, userAgent, withAuth } from '@/lib/api';
+import { missingIds, setSourceUsers } from '@/lib/access';
 import { recordAudit } from '@/lib/audit';
 import { encrypt } from '@/lib/crypto';
 import { notify } from '@/lib/notify';
@@ -16,15 +17,15 @@ import type { SafeSource } from '@/types';
 /**
  * GET /api/sources?organizationId=&search=
  *
- * Returns credentials with the ciphertext removed. Both roles may list — a
- * viewer needs to know a credential exists; only an admin can reveal its value.
+ * Returns credentials with the ciphertext removed. Non-admins get only the
+ * sources assigned to them.
  */
-export const GET = withAuth<SafeSource[]>(async ({ request }) => {
+export const GET = withAuth<SafeSource[]>(async ({ request, user }) => {
   const params = new URL(request.url).searchParams;
   const organizationId = Number(params.get('organizationId'));
 
   return ok(
-    await listSources({
+    await listSources(user, {
       organizationId: Number.isInteger(organizationId) && organizationId > 0 ? organizationId : undefined,
       search: params.get('search') ?? '',
     }),
@@ -44,7 +45,13 @@ export const POST = withAuth<SafeSource>(
       return fail('Please correct the highlighted fields.', 422, fieldErrors(parsed.error));
     }
 
-    const { organizationId, source, username, password, url, notes } = parsed.data;
+    const { organizationId, source, username, password, url, notes, userIds } = parsed.data;
+
+    if (userIds && (await missingIds('users', userIds)).length > 0) {
+      return fail('One of the selected users no longer exists.', 422, {
+        userIds: 'Reload and select again.',
+      });
+    }
 
     const organization = await organizations.byId(organizationId);
     if (!organization) {
@@ -73,6 +80,8 @@ export const POST = withAuth<SafeSource>(
       updatedBy: user.name,
     });
 
+    if (userIds) await setSourceUsers(created.id, userIds, user.name);
+
     await touchOrganization(organizationId, user.name);
 
     await recordAudit({
@@ -84,7 +93,7 @@ export const POST = withAuth<SafeSource>(
       organization: organization.name,
       sourceId: created.id,
       source: created.source,
-      detail: `Username: ${username}`,
+      detail: `Username: ${username}; users granted access: ${userIds?.length ?? 0}`,
     });
 
     void notify.sourceCreated(user, organization.name, created.source);

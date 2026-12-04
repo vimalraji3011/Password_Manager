@@ -120,7 +120,7 @@ export function ProfileView({ user }: { user: SafeUser }) {
           <p className="mt-5 rounded-lg border border-border/70 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
             {user.role === 'admin'
               ? 'Your login password is also what you type to reveal a stored credential. Rotating it here changes both.'
-              : 'Viewer accounts can browse organizations and sources but cannot reveal, edit or delete credentials.'}
+              : 'Viewer accounts can view and reveal only the sources assigned to them, and cannot edit or delete anything.'}
           </p>
         </CardContent>
       </Card>
@@ -215,9 +215,7 @@ export function ProfileView({ user }: { user: SafeUser }) {
           <CardHeader>
             <CardTitle>Change password</CardTitle>
             <CardDescription>
-              {user.role === 'admin'
-                ? 'This is both your sign-in password and the password you confirm before revealing a credential.'
-                : 'Used to sign in to the vault.'}
+              This is both your sign-in password and the password you confirm before revealing a credential.
             </CardDescription>
           </CardHeader>
 

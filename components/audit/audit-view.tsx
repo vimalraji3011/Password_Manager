@@ -57,6 +57,11 @@ const ACTION_LABELS: Record<AuditAction, { label: string; tone: BadgeTone }> = {
   RESET_COMPLETED: { label: 'Reset completed', tone: 'success' },
   USER_PASSWORD_RESET: { label: 'User password reset', tone: 'warning' },
   PROFILE_UPDATED: { label: 'Profile updated', tone: 'info' },
+  USER_CREATED: { label: 'User created', tone: 'success' },
+  USER_UPDATED: { label: 'User updated', tone: 'info' },
+  USER_ACTIVATED: { label: 'User activated', tone: 'success' },
+  USER_DEACTIVATED: { label: 'User deactivated', tone: 'danger' },
+  ACCESS_UPDATED: { label: 'Source access changed', tone: 'warning' },
 };
 
 type BadgeTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
@@ -69,6 +74,10 @@ const ACTION_GROUPS: Array<{ label: string; actions: AuditAction[] }> = [
   {
     label: 'Resets',
     actions: ['RESET_REQUESTED', 'RESET_APPROVED', 'RESET_REJECTED', 'RESET_COMPLETED', 'USER_PASSWORD_RESET'],
+  },
+  {
+    label: 'Users',
+    actions: ['USER_CREATED', 'USER_UPDATED', 'USER_ACTIVATED', 'USER_DEACTIVATED', 'ACCESS_UPDATED'],
   },
   { label: 'Account', actions: ['PROFILE_UPDATED'] },
 ];

@@ -1,7 +1,7 @@
 import { clientIp, fail, ok, readBody, userAgent, withPublic } from '@/lib/api';
 import { recordAudit } from '@/lib/audit';
 import { PASSWORD_KDF } from '@/lib/password-kdf';
-import { hashPassword, users } from '@/lib/auth';
+import { hashPassword, revokeUserSessions, users } from '@/lib/auth';
 import { findRequestByToken } from '@/lib/reset-flow';
 import { LIMITS, rateLimitIp } from '@/lib/rate-limit';
 import { resetRequests } from '@/lib/repository';
@@ -57,6 +57,8 @@ export const POST = withPublic(async (request) => {
     mustChangePassword: false,
     updatedAt: new Date().toISOString(),
   });
+
+  await revokeUserSessions(user.id);
 
   // Clearing the hash is what makes the link genuinely single-use.
   await resetRequests.update(resetRequest.id, {
