@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectLabel,
   SelectTrigger,
@@ -148,14 +149,14 @@ export function AuditView({ entries }: { entries: AuditEntry[] }) {
           <SelectContent>
             <SelectItem value="ALL">All actions</SelectItem>
             {ACTION_GROUPS.map((group) => (
-              <React.Fragment key={group.label}>
+              <SelectGroup key={group.label}>
                 <SelectLabel>{group.label}</SelectLabel>
                 {group.actions.map((value) => (
                   <SelectItem key={value} value={value}>
                     {ACTION_LABELS[value].label}
                   </SelectItem>
                 ))}
-              </React.Fragment>
+              </SelectGroup>
             ))}
           </SelectContent>
         </Select>
