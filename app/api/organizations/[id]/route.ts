@@ -12,6 +12,7 @@ import { recordAudit } from '@/lib/audit';
 import { notify } from '@/lib/notify';
 import {
   deleteOrganizationCascade,
+  getOrganizationFor,
   listSources,
   organizationNameTaken,
   organizations,
@@ -31,15 +32,15 @@ type Params = { id: string };
 export const GET = withAuthParams<
   { organization: OrganizationWithCount; sources: SafeSource[] },
   Params
->(async ({ params, request }) => {
+>(async ({ params, request, user }) => {
   const id = parseId(params.id);
   if (!id) return fail('Invalid organization id.', 400);
 
-  const organization = await organizations.byId(id);
+  const organization = await getOrganizationFor(user, id);
   if (!organization) return notFound('Organization');
 
   const search = new URL(request.url).searchParams.get('search') ?? '';
-  const sources = await listSources({ organizationId: id, search });
+  const sources = await listSources(user, { organizationId: id, search });
 
   return ok({
     organization: { ...organization, sourceCount: sources.length },

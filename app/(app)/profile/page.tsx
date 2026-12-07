@@ -1,14 +1,12 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/shared/page-header';
 import { ProfileView } from '@/components/profile/profile-view';
-import { getCurrentUser, toSafeUser } from '@/lib/auth';
+import { requireUser, toSafeUser } from '@/lib/auth';
 
 export const metadata: Metadata = { title: 'My profile' };
 
 export default async function ProfilePage() {
-  const user = await getCurrentUser();
-  if (!user) redirect('/login');
+  const user = await requireUser();
 
   return (
     <div>

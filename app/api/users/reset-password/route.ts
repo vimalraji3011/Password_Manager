@@ -27,6 +27,7 @@ export const POST = withAuth<{ sent: true; email: string; expiresInMinutes: numb
 
     const target = await users.byId(parsed.data.userId);
     if (!target) return notFound('User');
+    if (!target.isActive) return fail('Activate this account before resetting its password.', 409);
 
     // Supersede any code already outstanding for this user.
     const pending = await resetRequests.filter(

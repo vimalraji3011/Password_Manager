@@ -1,7 +1,6 @@
 import {
   clientIp,
   fail,
-  forbidden,
   notFound,
   ok,
   parseId,
@@ -14,7 +13,7 @@ import { comparePassword } from '@/lib/auth';
 import { REVEAL_VISIBLE_SECONDS } from '@/lib/constants';
 import { decrypt } from '@/lib/crypto';
 import { notify } from '@/lib/notify';
-import { organizations, sources } from '@/lib/repository';
+import { getSourceFor, organizations } from '@/lib/repository';
 import { LIMITS, rateLimit, resetRateLimit } from '@/lib/rate-limit';
 import { fieldErrors, revealSchema } from '@/lib/validation';
 
@@ -26,8 +25,8 @@ type Params = { id: string };
  * The one endpoint that returns a decrypted credential. Every guard that
  * matters is here, in this order:
  *
- *  1. **Role.** Viewers are refused outright — the requirement is that a Viewer
- *     can never reveal a password, so this is not merely a hidden button.
+ *  1. **Source access.** Admins may reveal any credential; everyone else only
+ *     those assigned to them. An unassigned id answers 404.
  *  2. **Rate limit.** Caps how fast an attacker with a live session can drain
  *     the vault, and how fast they can guess the login password below.
  *  3. **Re-authentication.** The caller must retype their own login password.
@@ -44,12 +43,6 @@ export const POST = withAuthParams<
   Params
 >(
   async ({ params, request, user }) => {
-    // Belt and braces: `withAuthParams` already enforces the role, but this is
-    // the most security-sensitive handler in the app, so it re-checks.
-    if (user.role !== 'admin') {
-      return forbidden('Viewer accounts cannot reveal stored passwords.');
-    }
-
     const id = parseId(params.id);
     if (!id) return fail('Invalid source id.', 400);
 
@@ -66,7 +59,7 @@ export const POST = withAuthParams<
       return fail('Enter your login password to continue.', 422, fieldErrors(parsed.error));
     }
 
-    const source = await sources.byId(id);
+    const source = await getSourceFor(user, id);
     if (!source) return notFound('Source');
 
     const confirmed = await comparePassword(parsed.data.password, user.passwordHash);
@@ -82,7 +75,7 @@ export const POST = withAuthParams<
         detail: 'Incorrect password on reveal attempt',
       });
 
-      return fail('That password is not correct.', 401, {
+      return fail('That password is not correct.', 422, {
         password: 'Incorrect password. Try again.',
       });
     }
@@ -128,5 +121,4 @@ export const POST = withAuthParams<
 
     return response;
   },
-  { role: 'admin' },
 );

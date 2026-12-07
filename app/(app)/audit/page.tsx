@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
 import { AuditView } from '@/components/audit/audit-view';
 import { PageHeader } from '@/components/shared/page-header';
 import { listAudit } from '@/lib/audit';
-import { getCurrentUser } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 
 export const metadata: Metadata = { title: 'Audit log' };
 
@@ -15,8 +14,7 @@ export const metadata: Metadata = { title: 'Audit log' };
  * configured correctly.
  */
 export default async function AuditPage() {
-  const user = await getCurrentUser();
-  if (user?.role !== 'admin') redirect('/dashboard?denied=1');
+  await requireAdmin();
 
   const entries = await listAudit();
 

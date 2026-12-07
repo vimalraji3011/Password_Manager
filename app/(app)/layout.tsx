@@ -1,10 +1,10 @@
 import { Suspense } from 'react';
-import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/layout/app-shell';
 import { IdleTimeout } from '@/components/layout/idle-timeout';
 import { MustChangePasswordBanner } from '@/components/layout/must-change-password-banner';
 import { RouteNotices } from '@/components/layout/route-notices';
-import { getCurrentUser, toSafeUser } from '@/lib/auth';
+import { SessionGuard } from '@/components/layout/session-guard';
+import { requireUser, toSafeUser } from '@/lib/auth';
 import { getIdleTimeoutSeconds } from '@/lib/session';
 
 /**
@@ -14,11 +14,10 @@ import { getIdleTimeoutSeconds } from '@/lib/session';
  * the paths stay exactly as specified (/dashboard, /organizations, …).
  *
  * Middleware has already rejected anonymous requests; the check here is the
- * backstop that also catches a token for a user who no longer exists.
+ * backstop that also catches revoked sessions and deactivated accounts.
  */
 export default async function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
-  const user = await getCurrentUser();
-  if (!user) redirect('/login');
+  const user = await requireUser();
 
   return (
     <AppShell user={toSafeUser(user)}>
@@ -30,6 +29,8 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
       {/* Clears the screen on an unattended machine; the token expiry is the
           control this mirrors. */}
       <IdleTimeout idleSeconds={getIdleTimeoutSeconds()} />
+
+      <SessionGuard />
 
       {user.mustChangePassword ? <MustChangePasswordBanner email={user.email} /> : null}
 

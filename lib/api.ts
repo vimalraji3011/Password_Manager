@@ -29,8 +29,12 @@ export const notFound = (what = 'Resource') => fail(`${what} not found.`, 404);
 /** Never leak internals to the client; log the detail server-side instead. */
 export function serverError(error: unknown): NextResponse<ApiResponse<never>> {
   console.error('[api]', error);
+  // Unique-index violation: two requests created the same name/email at once.
+  if ((error as { code?: string } | null)?.code === '23505') {
+    return fail('A record with those details already exists.', 409);
+  }
   const message =
-    error instanceof Error && /MASTER_ENCRYPTION_KEY|JWT_SECRET/.test(error.message)
+    error instanceof Error && /MASTER_ENCRYPTION_KEY|JWT_SECRET|DATABASE_URL/.test(error.message)
       ? error.message // configuration errors are safe and actionable
       : 'Something went wrong. Please try again.';
   return fail(message, 500);

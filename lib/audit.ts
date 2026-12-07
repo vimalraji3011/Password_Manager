@@ -1,19 +1,31 @@
 import 'server-only';
-import { Collection, FILES } from '@/lib/json-storage';
+import { Table } from '@/lib/table';
 import type { AuditAction, AuditEntry, User } from '@/types';
 
 /**
  * Append-only audit trail.
  *
  * Nothing in the app ever updates or deletes an audit row — that is the point
- * of an audit log. To keep the JSON file from growing without bound the writer
- * trims to the newest `MAX_ENTRIES`, which is plenty for an internal two-user
- * vault and keeps reads fast.
+ * of an audit log.
  */
 
+/** Upper bound on rows read for the audit screen. */
 const MAX_ENTRIES = 5_000;
 
-export const auditLog = new Collection<AuditEntry>(FILES.audit);
+export const auditLog = new Table<AuditEntry>('audit_log', [
+  'userId',
+  'userName',
+  'userEmail',
+  'action',
+  'organizationId',
+  'organization',
+  'sourceId',
+  'source',
+  'detail',
+  'ip',
+  'userAgent',
+  'createdAt',
+]);
 
 export interface AuditInput {
   action: AuditAction;
@@ -49,12 +61,6 @@ export async function recordAudit(input: AuditInput): Promise<void> {
     };
 
     await auditLog.insert(entry);
-
-    const all = await auditLog.all();
-    if (all.length > MAX_ENTRIES) {
-      const cutoff = all[all.length - MAX_ENTRIES]!.id;
-      await auditLog.removeWhere((item) => item.id < cutoff);
-    }
   } catch (error) {
     console.error('[audit] failed to record entry', input.action, error);
   }
@@ -67,7 +73,7 @@ export async function listAudit(options?: {
   search?: string;
   limit?: number;
 }): Promise<AuditEntry[]> {
-  const entries = await auditLog.all();
+  const entries = await auditLog.where('ORDER BY created_at DESC, id DESC LIMIT $1', [MAX_ENTRIES]);
   const search = options?.search?.trim().toLowerCase();
 
   const filtered = entries.filter((entry) => {
@@ -114,4 +120,9 @@ export const ACTION_META: Record<AuditAction, { label: string; tone: 'neutral' |
   RESET_COMPLETED: { label: 'Reset completed', tone: 'success' },
   USER_PASSWORD_RESET: { label: 'User password reset', tone: 'warning' },
   PROFILE_UPDATED: { label: 'Profile updated', tone: 'info' },
+  USER_CREATED: { label: 'User created', tone: 'success' },
+  USER_UPDATED: { label: 'User updated', tone: 'info' },
+  USER_ACTIVATED: { label: 'User activated', tone: 'success' },
+  USER_DEACTIVATED: { label: 'User deactivated', tone: 'danger' },
+  ACCESS_UPDATED: { label: 'Source access changed', tone: 'warning' },
 };

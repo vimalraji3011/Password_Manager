@@ -117,6 +117,8 @@ export const sourceSchema = z.object({
   password: z.string().min(1, 'Password is required').max(512, 'Password is too long'),
   url: optionalUrl.optional().default(''),
   notes: z.string().trim().max(1000, 'Notes must be 1000 characters or fewer').optional(),
+  /** Users granted access. Omitted means "leave access unchanged". */
+  userIds: z.array(z.number().int().positive().max(2_147_483_647)).max(1000).optional(),
 });
 
 /**
@@ -155,6 +157,40 @@ export const viewResetRequestSchema = z.object({
 export const decideRequestSchema = z.object({
   decision: z.enum(['APPROVED', 'REJECTED']),
 });
+
+const idList = z.array(z.number().int().positive().max(2_147_483_647)).max(1000);
+
+const userName = z
+  .string()
+  .trim()
+  .min(2, 'Name must be at least 2 characters')
+  .max(80, 'Name is too long');
+const userMobile = z
+  .string()
+  .trim()
+  .regex(/^([0-9+\-\s()]{7,20})?$/, 'Enter a valid mobile number');
+const userRole = z.enum(['admin', 'viewer']);
+
+export const createUserSchema = z.object({
+  name: userName,
+  email,
+  mobile: userMobile.optional().default(''),
+  role: userRole.default('viewer'),
+  password: passwordProof,
+  sourceIds: idList.optional().default([]),
+});
+
+/** Email is absent on purpose: it salts the password derivation, so it cannot change. */
+export const updateUserSchema = z.object({
+  name: userName.optional(),
+  mobile: userMobile.optional(),
+  role: userRole.optional(),
+  isActive: z.boolean().optional(),
+  sourceIds: idList.optional(),
+});
+
+export const userSourcesSchema = z.object({ sourceIds: idList });
+export const sourceUsersSchema = z.object({ userIds: idList });
 
 /** Flatten a ZodError into the `{ field: message }` shape the forms expect. */
 export function fieldErrors(error: z.ZodError): Record<string, string> {

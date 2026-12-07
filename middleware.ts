@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import {
   SESSION_COOKIE,
-  getIdleTimeoutSeconds,
   refreshSessionToken,
   sessionCookieOptions,
   verifySessionToken,
@@ -39,7 +38,7 @@ const PUBLIC_PATHS = ['/login', '/forgot-password'];
 const TOKEN_PATHS = ['/reset-password', '/reset-view-password/verify'];
 
 /** Admin-only pages. Viewers hitting these bounce back to the dashboard. */
-const ADMIN_PATHS = ['/audit', '/reset-user-password'];
+const ADMIN_PATHS = ['/audit', '/reset-user-password', '/users'];
 
 function matches(pathname: string, paths: string[]): boolean {
   return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -183,7 +182,7 @@ export async function middleware(request: NextRequest) {
   if (token) {
     const renewed = await refreshSessionToken(token);
     if (renewed) {
-      response.cookies.set(SESSION_COOKIE, renewed, sessionCookieOptions(getIdleTimeoutSeconds()));
+      response.cookies.set(SESSION_COOKIE, renewed, sessionCookieOptions());
     }
   }
 

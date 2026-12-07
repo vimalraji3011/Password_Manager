@@ -56,8 +56,9 @@ export async function apiFetch<T>(
 
     // A 401 means the session died mid-session; get the user back to login
     // rather than leaving them staring at a broken screen.
-    if (response.status === 401 && typeof window !== 'undefined') {
-      window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+    // Not for the sign-in call itself, where 401 just means "wrong password".
+    if (response.status === 401 && typeof window !== 'undefined' && url !== '/api/auth/login') {
+      window.location.href = `/api/auth/session-expired?next=${encodeURIComponent(window.location.pathname)}`;
     }
 
     throw new ApiError(message, response.status, fields);

@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/shared/page-header';
 import { ResetUserPasswordView } from '@/components/resets/reset-user-password-view';
-import { getCurrentUser, toSafeUser, users } from '@/lib/auth';
+import { requireAdmin, toSafeUser, users } from '@/lib/auth';
 
 export const metadata: Metadata = { title: 'Reset user password' };
 
@@ -13,8 +12,7 @@ export const metadata: Metadata = { title: 'Reset user password' };
  * backstop, because the page lists every account in the system.
  */
 export default async function ResetUserPasswordPage() {
-  const user = await getCurrentUser();
-  if (user?.role !== 'admin') redirect('/dashboard?denied=1');
+  const user = await requireAdmin();
 
   const all = await users.all();
 

@@ -2,16 +2,15 @@
   "name": "office-password-manager",
   "version": "1.0.0",
   "private": true,
-  "description": "Office Password Management - internal credential vault (JSON storage, AES-256-GCM)",
+  "description": "Office Password Management - internal credential vault (PostgreSQL, AES-256-GCM)",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "seed": "node scripts/seed.mjs",
-    "genkey": "node scripts/genkey.mjs",
-    "verify:postgres": "node --experimental-strip-types scripts/verify-postgres.mjs"
+    "seed": "node --experimental-strip-types scripts/seed.mjs",
+    "genkey": "node scripts/genkey.mjs"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.5",
@@ -47,7 +46,6 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.8",
     "@types/node": "^22.13.1",
     "@types/nodemailer": "^6.4.17",
     "@types/react": "^19.0.8",

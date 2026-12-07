@@ -1,30 +1,49 @@
 import 'server-only';
+import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
-import { Collection, FILES } from '@/lib/json-storage';
+import { redirect } from 'next/navigation';
+import { query } from '@/lib/db';
 import {
   SESSION_COOKIE,
   getExpirySeconds,
-  getIdleTimeoutSeconds,
   refreshSessionToken,
   sessionCookieOptions,
   signSessionToken,
   verifySessionToken,
 } from '@/lib/session';
+import { Table } from '@/lib/table';
 import type { Role, SafeUser, SessionPayload, User } from '@/types';
 
 /**
  * Server-side authentication helpers.
  *
- * Split from `lib/session.ts` on purpose: session token verification must run
- * in the Edge runtime (middleware), while bcrypt and the JSON store are
- * Node-only. Keeping them apart stops Next.js from trying to bundle bcrypt
- * into the Edge middleware.
+ * Split from `lib/session.ts` on purpose: token verification must run in the
+ * Edge runtime (middleware), while bcrypt and the database are Node-only.
+ *
+ * A request is authenticated only when the cookie's JWT is valid *and* the
+ * matching row in `user_sessions` is live *and* the account is active.
  */
 
 const BCRYPT_ROUNDS = 12;
 
-export const users = new Collection<User>(FILES.users);
+/** How long a closed page's session survives, so that a refresh does not sign you out. */
+const LEAVE_GRACE_SECONDS = Number(process.env.SESSION_LEAVE_GRACE_SECONDS) || 20;
+
+export const users = new Table<User>('users', [
+  'name',
+  'email',
+  'mobile',
+  'passwordHash',
+  'passwordKdf',
+  'role',
+  'isActive',
+  'mustChangePassword',
+  'lastLogin',
+  'createdAt',
+  'updatedAt',
+  'updatedBy',
+]);
 
 export function hashPassword(plain: string): Promise<string> {
   return bcrypt.hash(plain, BCRYPT_ROUNDS);
@@ -40,11 +59,10 @@ export function toSafeUser(user: User): SafeUser {
 }
 
 export async function findUserByEmail(email: string): Promise<User | undefined> {
-  const normalised = email.trim().toLowerCase();
-  return users.find((u) => u.email.toLowerCase() === normalised);
+  return (await users.where('WHERE lower(email) = lower($1)', [email.trim()]))[0];
 }
 
-/** Read + verify the session cookie. Returns null when absent or invalid. */
+/** Read + verify the session cookie. Does not consult the database. */
 export async function getSession(): Promise<SessionPayload | null> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
@@ -53,44 +71,69 @@ export async function getSession(): Promise<SessionPayload | null> {
 }
 
 /**
- * Resolve the session all the way to the stored user record, so a deleted or
- * role-changed user can't keep acting on a stale token.
+ * Resolve the session all the way to the stored user record.
+ *
+ * The single UPDATE both validates the server-side session and cancels a pending
+ * "page closed" deadline — but only if that deadline has not already passed.
  */
 export async function getCurrentUser(): Promise<User | null> {
   const session = await getSession();
   if (!session) return null;
+
+  const live = await query(
+    `UPDATE user_sessions SET last_seen = now(), leave_at = NULL
+      WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()
+        AND (leave_at IS NULL OR leave_at > now())
+      RETURNING id`,
+    [session.sid, session.sub],
+  );
+  if (live.length === 0) return null;
+
   const user = await users.byId(session.sub);
-  return user ?? null;
+  return user?.isActive ? user : null;
 }
 
-export async function isAdmin(): Promise<boolean> {
+/** For server pages: the signed-in user, or leave through the route that clears the cookie. */
+export async function requireUser(): Promise<User> {
   const user = await getCurrentUser();
-  return user?.role === 'admin';
+  if (!user) redirect('/api/auth/session-expired');
+  return user;
 }
 
-/** Issue the session cookie after a successful credential check. */
+export async function requireAdmin(): Promise<User> {
+  const user = await requireUser();
+  if (user.role !== 'admin') redirect('/dashboard?denied=1');
+  return user;
+}
+
+/** Create a server-side session and issue its cookie after a successful credential check. */
 export async function createSession(user: User): Promise<void> {
+  const sid = randomUUID();
+  // The absolute deadline is set once, here, and survives every refresh.
+  const abs = Math.floor(Date.now() / 1000) + getExpirySeconds();
+
+  await query('DELETE FROM user_sessions WHERE expires_at < now()');
+  await query(
+    'INSERT INTO user_sessions (id, user_id, expires_at) VALUES ($1, $2, to_timestamp($3))',
+    [sid, user.id, abs],
+  );
+
   const token = await signSessionToken({
     sub: user.id,
+    sid,
     email: user.email,
     name: user.name,
     role: user.role,
-    // The absolute deadline is set once, here, and survives every refresh.
-    abs: Math.floor(Date.now() / 1000) + getExpirySeconds(),
+    abs,
   });
 
   const jar = await cookies();
-  // Cookie lifetime tracks the *idle* window, so a browser left open overnight
-  // discards the cookie by itself rather than presenting a dead token.
-  jar.set(SESSION_COOKIE, token, sessionCookieOptions(getIdleTimeoutSeconds()));
+  jar.set(SESSION_COOKIE, token, sessionCookieOptions());
 }
 
 /**
- * Slide the idle window forward for an active user.
- *
- * Called from the API wrapper on every authenticated request. A no-op when the
- * token is fresh, already pinned to the absolute deadline, or invalid — so it
- * can never resurrect a session that should have ended.
+ * Slide the idle window forward for an active user. A no-op when the token is
+ * fresh, pinned to the absolute deadline, or invalid.
  */
 export async function refreshSession(): Promise<void> {
   const jar = await cookies();
@@ -100,13 +143,36 @@ export async function refreshSession(): Promise<void> {
   const renewed = await refreshSessionToken(token);
   if (!renewed) return;
 
-  jar.set(SESSION_COOKIE, renewed, sessionCookieOptions(getIdleTimeoutSeconds()));
+  jar.set(SESSION_COOKIE, renewed, sessionCookieOptions());
+}
+
+/** Start the countdown for a closed page. Any later request from the session cancels it. */
+export async function markSessionLeaving(): Promise<void> {
+  const session = await getSession();
+  if (!session) return;
+  await query(
+    `UPDATE user_sessions SET leave_at = now() + make_interval(secs => $2)
+      WHERE id = $1 AND revoked_at IS NULL AND (leave_at IS NULL OR leave_at > now())`,
+    [session.sid, LEAVE_GRACE_SECONDS],
+  );
+}
+
+/** Revoke every session of a user, optionally sparing one. */
+export async function revokeUserSessions(userId: number, exceptSid?: string): Promise<void> {
+  await query(
+    `UPDATE user_sessions SET revoked_at = now()
+      WHERE user_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR id <> $2::uuid)`,
+    [userId, exceptSid ?? null],
+  );
 }
 
 export async function destroySession(): Promise<void> {
+  const session = await getSession();
+  if (session) {
+    await query('UPDATE user_sessions SET revoked_at = now() WHERE id = $1', [session.sid]);
+  }
   const jar = await cookies();
-  // Overwrite before deleting: some proxies drop a bare `Max-Age=0` delete, and
-  // a half-cleared session cookie is worse than none.
+  // Overwrite before deleting: some proxies drop a bare `Max-Age=0` delete.
   jar.set(SESSION_COOKIE, '', sessionCookieOptions(0));
   jar.delete(SESSION_COOKIE);
 }
@@ -122,10 +188,12 @@ export const PERMISSIONS = {
     'source:delete',
     'source:reveal',
     'user:reset-password',
+    'user:manage',
     'reset:approve',
     'audit:view',
   ],
-  viewer: ['organization:read', 'source:read'],
+  // Non-admins only ever act on the sources assigned to them.
+  viewer: ['organization:read', 'source:read', 'source:reveal'],
 } as const;
 
 export type Permission = (typeof PERMISSIONS)['admin'][number] | (typeof PERMISSIONS)['viewer'][number];

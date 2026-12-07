@@ -210,7 +210,7 @@ export function Sidebar({
 
           {collapsed ? null : (
             <span className="truncate text-xs text-muted-foreground">
-              {user.role === 'admin' ? 'Full access' : 'Read-only access'}
+              {user.role === 'admin' ? 'Full access' : 'Assigned sources'}
             </span>
           )}
         </div>

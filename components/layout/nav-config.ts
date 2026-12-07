@@ -5,6 +5,7 @@ import {
   ScrollText,
   ShieldCheck,
   UserCog,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@/types';
@@ -50,6 +51,13 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Access',
     items: [
+      {
+        href: '/users',
+        label: 'User management',
+        icon: Users,
+        description: 'Accounts and source access',
+        adminOnly: true,
+      },
       {
         href: '/reset-user-password',
         label: 'Reset user password',

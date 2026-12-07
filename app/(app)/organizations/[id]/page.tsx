@@ -8,8 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared/page-header';
 import { SourcesView } from '@/components/sources/sources-view';
-import { getCurrentUser } from '@/lib/auth';
-import { listSources, organizations } from '@/lib/repository';
+import { getCurrentUser, requireUser } from '@/lib/auth';
+import { getOrganizationFor, listSources, organizations } from '@/lib/repository';
 import { formatDateTime } from '@/lib/utils';
 
 /** Title reflects the organization, so browser tabs and history stay readable. */
@@ -19,7 +19,9 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const organization = await organizations.byId(Number(id));
+  // The title must not leak the name of an organization the caller cannot see.
+  const user = await getCurrentUser();
+  const organization = user ? await getOrganizationFor(user, Number(id)) : undefined;
   return { title: organization?.name ?? 'Organization' };
 }
 
@@ -39,11 +41,12 @@ export default async function OrganizationDetailPage({
   const organizationId = Number(id);
   if (!Number.isInteger(organizationId) || organizationId <= 0) notFound();
 
-  const [user, organization, sources, allOrganizations] = await Promise.all([
-    getCurrentUser(),
-    organizations.byId(organizationId),
-    listSources({ organizationId }),
-    organizations.all(),
+  const user = await requireUser();
+  const [organization, sources, allOrganizations] = await Promise.all([
+    getOrganizationFor(user, organizationId),
+    listSources(user, { organizationId }),
+    // Only the admin edit dialog needs the full list.
+    user.role === 'admin' ? organizations.all() : Promise.resolve([]),
   ]);
 
   if (!organization) notFound();
@@ -88,8 +91,8 @@ export default async function OrganizationDetailPage({
           organizationName={organization.name}
           initialSources={sources}
           organizations={allOrganizations}
-          role={user?.role ?? 'viewer'}
-          email={user?.email ?? ''}
+          role={user.role}
+          email={user.email}
         />
       </Suspense>
     </div>
