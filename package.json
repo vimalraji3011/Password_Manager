@@ -10,7 +10,6 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "seed": "node --experimental-strip-types scripts/seed.mjs",
-    "db:migrate": "node --experimental-strip-types scripts/migrate-json.mjs",
     "genkey": "node scripts/genkey.mjs"
   },
   "dependencies": {

@@ -14,20 +14,14 @@ npm install
 npm run genkey          # prints JWT_SECRET and MASTER_ENCRYPTION_KEY
 cp .env.example .env.local
 #   → paste the two secrets, and set DATABASE_URL
-npm run db:migrate      # existing install: import data/*.json
-npm run seed            # new install instead: two accounts + demo vault
+npm run seed            # creates the tables and the admin from SEED_ADMIN_* in .env.local
 npm run dev             # http://localhost:3000
 ```
 
-Default accounts created by the seed (change both after first sign-in):
-
-| Role         | Email                | Password       |
-| ------------ | -------------------- | -------------- |
-| System Admin | `admin@company.com`  | `Admin@12345`  |
-| Viewer       | `viewer@company.com` | `Viewer@12345` |
+The seed creates the admin (and optional viewer) from the `SEED_ADMIN_*` / `SEED_VIEWER_*` values in `.env.local`. Nothing is hard-coded; change the passwords after first sign-in.
 
 `npm run seed` refuses to touch a database that already has accounts. Pass
-`-- --force` to recreate it, or `-- --no-demo` for accounts only.
+`-- --force` to recreate it.
 
 ---
 
@@ -173,11 +167,6 @@ PostgreSQL, with the schema in `lib/db-schema.ts` (applied automatically):
 `users`, `organizations`, `sources`, `user_source_access`, `user_sessions`,
 `audit_log`, `reset_requests`, `rate_limits`.
 
-`npm run db:migrate` imports an older JSON datastore once, keeping ids, password
-hashes and encrypted values (keep the same `MASTER_ENCRYPTION_KEY`). It does not
-import from the earlier single-table `opm_documents` Postgres mode. The files
-under `data/` are left in place; delete them once you have checked the import,
-since they still hold hashes and encrypted credentials.
 
 ---
 
@@ -242,7 +231,6 @@ migration, `middleware.ts` the first gate in front of pages.
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm run seed` | Bootstrap the database |
-| `npm run db:migrate` | Import `data/*.json` into the database |
 | `npm run genkey` | Generate `JWT_SECRET` and `MASTER_ENCRYPTION_KEY` |
 
 ---
@@ -250,7 +238,7 @@ migration, `middleware.ts` the first gate in front of pages.
 ## Deploying
 
 Set `DATABASE_URL`, `JWT_SECRET`, `MASTER_ENCRYPTION_KEY`, `APP_URL` and the
-`SMTP_*` / `FROM_*` variables, then run `npm run db:migrate` or `npm run seed`
+`SMTP_*` / `FROM_*` variables, then run `npm run seed`
 once against that database. On serverless hosts use a pooled connection string
 and consider `DATABASE_POOL_MAX=1`.
 
